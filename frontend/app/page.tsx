@@ -110,60 +110,62 @@ export default function ProfilePage() {
       />
 
       {!current ? (
-        <div className="grid gap-6 lg:grid-cols-[360px_minmax(0,1fr)]">
-          <Skeleton className="h-[360px]" />
-          <Skeleton className="h-[480px]" />
+        <div className="flex flex-col gap-6">
+          <Skeleton className="h-[148px]" />
+          <Skeleton className="h-[520px]" />
         </div>
       ) : (
         <form onSubmit={(e) => submit(e, true)} className="flex flex-col gap-6" noValidate>
-          <div className="grid items-start gap-6 lg:grid-cols-[360px_minmax(0,1fr)]">
+          <div className="flex flex-col gap-6">
             <Panel className="flex flex-col gap-5 p-6">
               <h2 className="m-0 text-[16px] font-semibold">Latar belakang</h2>
-              <Field id="education" label="Pendidikan terakhir" error={fieldErrors.education}>
-                <Input
-                  id="education"
-                  placeholder="Contoh: S1 Teknik Informatika"
-                  value={current.education}
-                  invalid={!!fieldErrors.education}
-                  onChange={(e) => set("education", e.target.value)}
-                />
-              </Field>
-              <Field id="current_job" label="Pekerjaan saat ini" error={fieldErrors.current_job}>
-                <Input
-                  id="current_job"
-                  placeholder="Contoh: Backend Developer"
-                  value={current.current_job}
-                  invalid={!!fieldErrors.current_job}
-                  onChange={(e) => set("current_job", e.target.value)}
-                />
-              </Field>
-              <Field id="target_role" label="Target role" error={fieldErrors.target_role_id}>
-                <Select id="target_role" value={current.target_role_id} onChange={(e) => set("target_role_id", e.target.value)}>
-                  {roles.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.name}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-              <Field
-                id="hours"
-                label="Jam belajar per minggu"
-                hint="Dipakai untuk estimasi durasi tiap node roadmap."
-                error={fieldErrors.hours_per_week}
-              >
-                <Input
+              <div className="grid items-start gap-5 sm:grid-cols-2 xl:grid-cols-4">
+                <Field id="education" label="Pendidikan terakhir" error={fieldErrors.education}>
+                  <Input
+                    id="education"
+                    placeholder="Contoh: S1 Teknik Informatika"
+                    value={current.education}
+                    invalid={!!fieldErrors.education}
+                    onChange={(e) => set("education", e.target.value)}
+                  />
+                </Field>
+                <Field id="current_job" label="Pekerjaan saat ini" error={fieldErrors.current_job}>
+                  <Input
+                    id="current_job"
+                    placeholder="Contoh: Backend Developer"
+                    value={current.current_job}
+                    invalid={!!fieldErrors.current_job}
+                    onChange={(e) => set("current_job", e.target.value)}
+                  />
+                </Field>
+                <Field id="target_role" label="Target role" error={fieldErrors.target_role_id}>
+                  <Select id="target_role" value={current.target_role_id} onChange={(e) => set("target_role_id", e.target.value)}>
+                    {roles.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.name}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <Field
                   id="hours"
-                  type="number"
-                  inputMode="numeric"
-                  min={1}
-                  max={80}
-                  placeholder="10"
-                  value={current.hours_per_week}
-                  invalid={!!fieldErrors.hours_per_week}
-                  onChange={(e) => set("hours_per_week", e.target.value)}
-                />
-              </Field>
+                  label="Jam belajar per minggu"
+                  hint="Dipakai untuk estimasi durasi tiap node roadmap."
+                  error={fieldErrors.hours_per_week}
+                >
+                  <Input
+                    id="hours"
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    max={80}
+                    placeholder="10"
+                    value={current.hours_per_week}
+                    invalid={!!fieldErrors.hours_per_week}
+                    onChange={(e) => set("hours_per_week", e.target.value)}
+                  />
+                </Field>
+              </div>
             </Panel>
 
             <Panel className="flex flex-col gap-4 p-6">
