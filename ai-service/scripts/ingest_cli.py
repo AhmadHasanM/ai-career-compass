@@ -6,6 +6,7 @@ Jalankan di dalam container (sudah punya akses ke backend, database, dan /data):
     docker compose exec ai-service python scripts/ingest_cli.py status          # ringkasan status ekstraksi
     docker compose exec ai-service python scripts/ingest_cli.py review -n 20    # lembar validasi manual
     docker compose exec ai-service python scripts/ingest_cli.py resources       # kirim sumber belajar terkurasi
+    docker compose exec ai-service python scripts/ingest_cli.py ats --dry-run   # tarik lowongan Greenhouse/Lever/Ashby
 
 `send` memanggil POST /api/admin/jobs (backend Go), yang lalu memicu ai-service memproses tiap lowongan.
 """
@@ -28,6 +29,7 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from src.ingestion.ats import fetch_all, load_boards  # noqa: E402
 from src.ingestion.raw_jobs import RawJobError, iter_raw_job_files, parse_raw_job  # noqa: E402
 from src.utils.config import get_settings  # noqa: E402
 
@@ -36,6 +38,8 @@ DEFAULT_DIR = Path(os.getenv("RAW_JOBS_DIR", REPO_RAW_JOBS))
 DEFAULT_BACKEND = os.getenv("BACKEND_URL", "http://localhost:8080")
 REPO_RESOURCES = Path(__file__).resolve().parents[2] / "data" / "resources" / "learning_resources.yaml"
 DEFAULT_RESOURCES = Path(os.getenv("RESOURCES_FILE", REPO_RESOURCES))
+REPO_ATS_BOARDS = Path(__file__).resolve().parents[2] / "data" / "ats" / "boards.yaml"
+DEFAULT_ATS_BOARDS = Path(os.getenv("ATS_BOARDS_FILE", REPO_ATS_BOARDS))
 
 
 def post_with_retry(client: httpx.Client, path: str, payload: dict, attempts: int = 5) -> httpx.Response:
@@ -105,6 +109,59 @@ def cmd_send(args: argparse.Namespace) -> int:
     if not args.dry_run and (counts["created"] or counts["created_not_queued"]):
         print("Ekstraksi berjalan di background; cek progres dengan: ingest_cli.py status")
     return 1 if counts["invalid"] or counts["error"] else 0
+
+
+def cmd_ats(args: argparse.Namespace) -> int:
+    """Tarik lowongan AI yang terbuka untuk Indonesia dari job board ATS publik, lalu kirim ke backend."""
+    token = os.getenv("ADMIN_TOKEN", "")
+    if not token and not args.dry_run:
+        print("ADMIN_TOKEN belum di-set", file=sys.stderr)
+        return 2
+    boards = load_boards(args.boards)
+    if args.only:
+        boards = [b for b in boards if b.board in set(args.only)]
+    results = asyncio.run(fetch_all(boards))
+
+    counts: Counter[str] = Counter()
+    picked = []
+    for res in results:
+        if res.error:
+            counts["board_error"] += 1
+            print(f"✗ {res.board.ats}:{res.board.board}: {res.error}")
+            continue
+        counts["scanned"] += len(res.postings)
+        for post in res.postings:
+            reason = post.relevance()
+            if reason:
+                counts["skip_" + reason] += 1
+            else:
+                picked.append(post)
+    print(f"{len(boards)} job board, {counts["scanned"]} lowongan diperiksa, {len(picked)} relevan")
+
+    today = date.today()
+    with httpx.Client(base_url=args.backend, timeout=30, headers={"X-Admin-Token": token}) as client:
+        for post in picked:
+            label = f"{post.board.company} | {post.title} | {post.location}"
+            if args.dry_run:
+                print(f"· {label}\n    {post.url}")
+                continue
+            try:
+                r = post_with_retry(client, "/api/admin/jobs", post.payload(today))
+            except httpx.HTTPError as e:
+                counts["error"] += 1
+                print(f"✗ {label}: backend tidak terjangkau ({e})")
+                continue
+            if r.status_code == 201:
+                counts["created"] += 1
+                print(f"✓ {label}")
+            elif r.status_code == 409:
+                counts["duplicate"] += 1
+            else:
+                counts["error"] += 1
+                print(f"✗ {label}: {r.status_code} {r.text[:200]}")
+
+    print("\n" + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())))
+    return 1 if counts["error"] else 0
 
 
 def cmd_resources(args: argparse.Namespace) -> int:
@@ -280,6 +337,13 @@ def main() -> int:
     rs.add_argument("--reembed-all", action="store_true",
                     help="embed ulang semua sumber belajar (setelah format teks embedding berubah)")
     rs.set_defaults(func=cmd_resources)
+
+    at = sub.add_parser("ats", help="tarik lowongan AI dari job board Greenhouse/Lever/Ashby")
+    at.add_argument("--boards", type=Path, default=DEFAULT_ATS_BOARDS)
+    at.add_argument("--backend", default=DEFAULT_BACKEND)
+    at.add_argument("--only", nargs="*", help="hanya board tertentu (token board)")
+    at.add_argument("--dry-run", action="store_true", help="tampilkan lowongan relevan tanpa mengirim")
+    at.set_defaults(func=cmd_ats)
 
     args = p.parse_args()
     return args.func(args)

@@ -4,11 +4,17 @@ Schema di-reset lalu migrasi asli (backend/migrations) dijalankan, dengan adviso
 seperti test Go agar keduanya tidak saling menimpa saat berjalan bersamaan.
 """
 
+import asyncio
 import os
+import sys
 from pathlib import Path
 
 import psycopg
 import pytest
+
+# Psycopg async tidak bisa memakai ProactorEventLoop (default di Windows); di Linux/Docker tidak berpengaruh.
+if sys.platform == "win32":
+    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 
 MIGRATIONS = Path(__file__).resolve().parents[2] / "backend" / "migrations"
 ADVISORY_LOCK_KEY = 72_202_609

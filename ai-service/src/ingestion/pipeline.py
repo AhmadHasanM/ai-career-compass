@@ -105,7 +105,7 @@ class JobProcessor:
             title=title, company=company, raw_text=raw_text, roles=list(role_ids)
         )
         data = extraction.data
-        normalized = normalizer.normalize(data.required_skills, data.preferred_skills)
+        normalized = normalizer.normalize(data.required_skills, data.preferred_skills, data.evidence_for)
 
         chunks = chunk_job(title=title, company=company, raw_text=raw_text,
                            size=self.chunk_size, overlap=self.chunk_overlap)
@@ -130,19 +130,21 @@ class JobProcessor:
                 if normalized.skills:
                     async with conn.cursor() as cur:
                         await cur.executemany(
-                            "INSERT INTO job_skills (job_id, skill_id, requirement_type) VALUES (%s, %s, %s)",
-                            [(job_id, sid, req) for sid, req in normalized.skills.items()],
+                            """INSERT INTO job_skills (job_id, skill_id, requirement_type, evidence)
+                               VALUES (%s, %s, %s, %s)""",
+                            [(job_id, sid, req, normalized.evidence.get(sid))
+                             for sid, req in normalized.skills.items()],
                         )
                 # Unmapped yang sudah direview admin dipertahankan; yang masih pending diganti hasil terbaru.
                 await conn.execute(
                     "DELETE FROM unmapped_skills WHERE job_id = %s AND status = 'pending'", (job_id,)
                 )
-                for raw_name in normalized.unmapped:
+                for u in normalized.unmapped:
                     await conn.execute(
-                        """INSERT INTO unmapped_skills (job_id, raw_name)
-                           SELECT %s, %s WHERE NOT EXISTS (
+                        """INSERT INTO unmapped_skills (job_id, raw_name, requirement_type, evidence)
+                           SELECT %s, %s, %s, %s WHERE NOT EXISTS (
                                SELECT 1 FROM unmapped_skills WHERE job_id = %s AND lower(raw_name) = lower(%s))""",
-                        (job_id, raw_name, job_id, raw_name),
+                        (job_id, u.name, u.requirement, u.evidence, job_id, u.name),
                     )
                 n_chunks = await replace_chunks(
                     conn, source_type="job_posting", source_id=job_id,

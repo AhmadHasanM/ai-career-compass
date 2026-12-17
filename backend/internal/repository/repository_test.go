@@ -183,11 +183,12 @@ func TestJobCreateAndDuplicate(t *testing.T) {
 	repo := repository.NewJobRepository(db)
 
 	in := model.JobInput{
-		Title:       "AI Engineer",
-		SourceName:  "Glints",
-		SourceURL:   ptr("https://example.com/job/1"),
-		CollectedAt: time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC),
-		RawText:     testutil.LongText(),
+		Title:        "AI Engineer",
+		SourceName:   "Glints",
+		SourceURL:    ptr("https://example.com/job/1?utm_source=a"),
+		CanonicalURL: ptr("https://example.com/job/1"),
+		CollectedAt:  time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC),
+		RawText:      testutil.LongText(),
 	}
 	job, err := repo.Create(ctx, in)
 	if err != nil {
@@ -197,14 +198,16 @@ func TestJobCreateAndDuplicate(t *testing.T) {
 		t.Errorf("status = %s, ingin pending", job.ExtractionStatus)
 	}
 
+	// source_url berbeda tapi canonical_url sama tetap duplikat.
+	in.SourceURL = ptr("https://example.com/job/1?utm_source=b")
 	_, err = repo.Create(ctx, in)
 	var dup *repository.DuplicateError
 	if !errors.As(err, &dup) || dup.ExistingID != job.ID.String() {
 		t.Fatalf("insert kedua = %v, ingin DuplicateError dengan id %s", err, job.ID)
 	}
 
-	// Tanpa source_url tidak dianggap duplikat.
-	in.SourceURL = nil
+	// Tanpa URL tidak dianggap duplikat.
+	in.SourceURL, in.CanonicalURL = nil, nil
 	if _, err := repo.Create(ctx, in); err != nil {
 		t.Fatal(err)
 	}

@@ -2,6 +2,7 @@ import hmac
 
 from fastapi import Header, HTTPException, Request
 
+from src.fetch import PageFetcher
 from src.ingestion.pipeline import JobProcessor
 from src.ingestion.resources import ResourceEmbedder
 from src.utils.config import get_settings
@@ -22,3 +23,7 @@ def get_processor(request: Request) -> JobProcessor:
 
 def get_resource_embedder(request: Request) -> ResourceEmbedder:
     return request.app.state.resource_embedder
+
+
+def get_page_fetcher() -> PageFetcher:
+    return PageFetcher()

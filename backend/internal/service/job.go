@@ -68,7 +68,7 @@ func (s *JobService) Create(ctx context.Context, req JobRequest) (CreateJobResul
 	job, err := s.jobs.Create(ctx, in)
 	var dup *repository.DuplicateError
 	if errors.As(err, &dup) {
-		return CreateJobResult{}, &ConflictError{Message: "lowongan dengan source_url ini sudah ada", ExistingID: dup.ExistingID}
+		return CreateJobResult{}, &ConflictError{Message: "lowongan dengan URL ini sudah ada", ExistingID: dup.ExistingID}
 	}
 	if err != nil {
 		return CreateJobResult{}, err
@@ -122,8 +122,12 @@ func (s *JobService) validate(req JobRequest) (model.JobInput, error) {
 	if !oneOf(in.WorkType, model.JobWorkTypes) {
 		v.add("work_type", "harus salah satu dari: "+strings.Join(model.JobWorkTypes, ", "))
 	}
-	if in.SourceURL != nil && !validHTTPURL(*in.SourceURL) {
-		v.add("source_url", "harus URL http(s) yang valid")
+	if in.SourceURL != nil {
+		if canonical := CanonicalURL(*in.SourceURL); validHTTPURL(*in.SourceURL) && canonical != "" {
+			in.CanonicalURL = &canonical
+		} else {
+			v.add("source_url", "harus URL http(s) yang valid")
+		}
 	}
 	switch n := utf8.RuneCountInString(in.RawText); {
 	case n < minRawTextChars:

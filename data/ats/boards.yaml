@@ -1,0 +1,72 @@
+# Job board ATS publik yang ditarik oleh `ingest_cli.py ats`.
+# Hanya API job board resmi (Greenhouse Job Board API, Lever Postings API, Ashby Posting API) yang memang
+# disediakan untuk menampilkan lowongan di situs lain. Daftar dicek 17 Desember 2026; nama yang kebetulan
+# sama dengan perusahaan Indonesia (misal Flip, Kargo di ATS adalah perusahaan luar negeri) tidak dimasukkan.
+#
+# Format: ats (greenhouse | lever | ashby), board (token di URL job board), company (nama yang ditampilkan).
+boards:
+  # Perusahaan dengan kantor / tim di Asia Tenggara
+  - {ats: greenhouse, board: xendit, company: Xendit}
+  - {ats: greenhouse, board: agoda, company: Agoda}
+  - {ats: greenhouse, board: appier, company: Appier}
+  - {ats: greenhouse, board: binance, company: Binance}
+  - {ats: greenhouse, board: bybit, company: Bybit}
+  - {ats: greenhouse, board: okx, company: OKX}
+  - {ats: greenhouse, board: thunes, company: Thunes}
+  - {ats: lever, board: ninjavan, company: Ninja Van}
+  - {ats: lever, board: lalamove, company: Lalamove}
+  - {ats: lever, board: nium, company: Nium}
+  - {ats: ashby, board: airwallex, company: Airwallex}
+  # Perusahaan AI / developer tools yang membuka posisi remote
+  - {ats: greenhouse, board: anthropic, company: Anthropic}
+  - {ats: greenhouse, board: scaleai, company: Scale AI}
+  - {ats: greenhouse, board: databricks, company: Databricks}
+  - {ats: greenhouse, board: assemblyai, company: AssemblyAI}
+  - {ats: greenhouse, board: elastic, company: Elastic}
+  - {ats: greenhouse, board: mongodb, company: MongoDB}
+  - {ats: greenhouse, board: gitlab, company: GitLab}
+  - {ats: greenhouse, board: grafanalabs, company: Grafana Labs}
+  - {ats: greenhouse, board: canonical, company: Canonical}
+  - {ats: greenhouse, board: cloudflare, company: Cloudflare}
+  - {ats: greenhouse, board: datadog, company: Datadog}
+  - {ats: greenhouse, board: stripe, company: Stripe}
+  - {ats: greenhouse, board: twilio, company: Twilio}
+  - {ats: greenhouse, board: okta, company: Okta}
+  - {ats: greenhouse, board: figma, company: Figma}
+  - {ats: greenhouse, board: airtable, company: Airtable}
+  - {ats: greenhouse, board: circleci, company: CircleCI}
+  - {ats: greenhouse, board: fivetran, company: Fivetran}
+  - {ats: greenhouse, board: mozilla, company: Mozilla}
+  - {ats: greenhouse, board: intercom, company: Intercom}
+  - {ats: greenhouse, board: make, company: Make}
+  - {ats: greenhouse, board: turing, company: Turing}
+  - {ats: greenhouse, board: vercel, company: Vercel}
+  - {ats: lever, board: toptal, company: Toptal}
+  - {ats: ashby, board: openai, company: OpenAI}
+  - {ats: ashby, board: cohere, company: Cohere}
+  - {ats: ashby, board: perplexity, company: Perplexity}
+  - {ats: ashby, board: elevenlabs, company: ElevenLabs}
+  - {ats: ashby, board: deepgram, company: Deepgram}
+  - {ats: ashby, board: synthesia, company: Synthesia}
+  - {ats: ashby, board: runway, company: Runway}
+  - {ats: ashby, board: writer, company: Writer}
+  - {ats: ashby, board: langchain, company: LangChain}
+  - {ats: ashby, board: llamaindex, company: LlamaIndex}
+  - {ats: ashby, board: pinecone, company: Pinecone}
+  - {ats: ashby, board: weaviate, company: Weaviate}
+  - {ats: ashby, board: zilliz, company: Zilliz}
+  - {ats: ashby, board: replit, company: Replit}
+  - {ats: ashby, board: supabase, company: Supabase}
+  - {ats: ashby, board: posthog, company: PostHog}
+  - {ats: ashby, board: notion, company: Notion}
+  - {ats: ashby, board: linear, company: Linear}
+  - {ats: ashby, board: zapier, company: Zapier}
+  - {ats: ashby, board: n8n, company: n8n}
+  - {ats: ashby, board: airbyte, company: Airbyte}
+  - {ats: ashby, board: confluent, company: Confluent}
+  - {ats: ashby, board: snowflake, company: Snowflake}
+  - {ats: ashby, board: deel, company: Deel}
+  - {ats: ashby, board: andela, company: Andela}
+  - {ats: ashby, board: miro, company: Miro}
+  - {ats: ashby, board: vanta, company: Vanta}
+  - {ats: ashby, board: drata, company: Drata}

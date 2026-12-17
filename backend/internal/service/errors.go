@@ -56,3 +56,15 @@ type ConflictError struct {
 
 func (e *ConflictError) Error() string { return e.Message }
 func (e *ConflictError) Unwrap() error { return ErrConflict }
+
+// ErrJobNotReady: lowongan masih diekstrak (atau gagal diekstrak), jadi gap belum bisa dihitung.
+var ErrJobNotReady = errors.New("lowongan belum selesai diproses")
+
+// QuotaError: batas pemakaian per sesi tercapai (misal lowongan dari tempel link per hari).
+type QuotaError struct {
+	Message string
+	// RetryAfterSeconds: perkiraan kapan kuota kembali tersedia.
+	RetryAfterSeconds int
+}
+
+func (e *QuotaError) Error() string { return e.Message }

@@ -8,6 +8,7 @@ import (
 
 	"github.com/ahmadhasan/ai-career-compass/backend/internal/httpx"
 	"github.com/ahmadhasan/ai-career-compass/backend/internal/middleware"
+	"github.com/ahmadhasan/ai-career-compass/backend/internal/model"
 	"github.com/ahmadhasan/ai-career-compass/backend/internal/service"
 )
 
@@ -88,9 +89,21 @@ func (h *RoadmapHandler) Generate(c *gin.Context) {
 	c.JSON(http.StatusCreated, out)
 }
 
-// Get: GET /api/roadmap
+// Get: GET /api/roadmap?job_id= — tanpa job_id: roadmap pasar untuk target role.
 func (h *RoadmapHandler) Get(c *gin.Context) {
-	out, err := h.svc.Get(c.Request.Context(), middleware.SessionID(c))
+	jobID, ok := queryUUID(c, "job_id")
+	if !ok {
+		return
+	}
+	var (
+		out *model.Roadmap
+		err error
+	)
+	if jobID != nil {
+		out, err = h.svc.GetForJob(c.Request.Context(), middleware.SessionID(c), *jobID)
+	} else {
+		out, err = h.svc.Get(c.Request.Context(), middleware.SessionID(c))
+	}
 	if err != nil {
 		respondError(c, err)
 		return

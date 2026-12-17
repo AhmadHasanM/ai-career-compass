@@ -13,7 +13,10 @@ Aturan:
    menghapus, mengganti nama, atau mengubah urutan skill.
 2. rationale: 1–2 kalimat bahasa Indonesia (maks. 300 karakter) yang menjelaskan kenapa skill ini perlu
    dipelajari di posisi ini. Rujuk angka permintaan pasar (demand_pct, persen lowongan) jika ada,
-   hubungan prasyarat (prerequisites / required_for), dan latar belakang pengguna. Jangan mengarang angka.
+   hubungan prasyarat (prerequisites / required_for), catatan node (note), dan latar belakang pengguna.
+   Jangan mengarang angka: jika demand_pct tidak ada, jangan menyebut persentase atau jumlah lowongan apa pun.
+   Skill di profil ditulis dengan levelnya; skill yang sudah dimiliki tetapi masih muncul di roadmap berarti
+   levelnya perlu dinaikkan, bukan sudah selesai.
 3. est_weeks: estimasi minggu untuk mencapai level kerja dasar dengan jam belajar per minggu pengguna,
    memperhitungkan skill yang sudah dikuasai. Angka 0.5 sampai 12."""
 

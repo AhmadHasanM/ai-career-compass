@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 
@@ -54,6 +55,7 @@ func respondError(c *gin.Context, err error) {
 	var (
 		valErr      *service.ValidationError
 		conflictErr *service.ConflictError
+		quotaErr    *service.QuotaError
 	)
 	switch {
 	case errors.As(err, &valErr):
@@ -66,6 +68,13 @@ func respondError(c *gin.Context, err error) {
 	case errors.Is(err, service.ErrProfileIncomplete):
 		httpx.AbortError(c, http.StatusConflict, "profile_required",
 			"lengkapi profil dan target role dulu lewat PUT /api/profile")
+	case errors.As(err, &quotaErr):
+		if quotaErr.RetryAfterSeconds > 0 {
+			c.Header("Retry-After", strconv.Itoa(quotaErr.RetryAfterSeconds))
+		}
+		httpx.AbortError(c, http.StatusTooManyRequests, "quota_exceeded", quotaErr.Message)
+	case errors.Is(err, service.ErrJobNotReady):
+		httpx.AbortError(c, http.StatusConflict, "job_not_ready", "lowongan masih diproses atau gagal diproses")
 	case errors.Is(err, service.ErrNotFound):
 		httpx.AbortError(c, http.StatusNotFound, "not_found", "data tidak ditemukan")
 	default:

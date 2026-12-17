@@ -8,9 +8,11 @@ from uuid import UUID
 
 from pgvector import Vector
 
-# Chunk lowongan hanya dipakai jika ekstraksinya selesai (bukan review/failed/pending).
+# Chunk lowongan hanya dipakai jika ekstraksinya selesai (bukan review/failed/pending) dan lowongannya
+# publik. Lowongan pribadi milik user tidak boleh muncul di jawaban untuk sesi lain.
 _ACTIVE_SOURCE = """(c.source_type <> 'job_posting' OR EXISTS (
-    SELECT 1 FROM job_postings j WHERE j.id = c.source_id AND j.extraction_status = 'done'))"""
+    SELECT 1 FROM job_postings j
+    WHERE j.id = c.source_id AND j.extraction_status = 'done' AND j.visibility = 'public'))"""
 
 _COLUMNS = "c.id, c.source_type, c.source_id, c.section, c.content, c.metadata"
 
