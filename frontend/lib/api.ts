@@ -168,6 +168,8 @@ export class ApiError extends Error {
     message: string,
     public fields?: Record<string, string>,
     public retryAfter?: number,
+    // Diisi pada 409: id data yang sudah ada (misal lowongan dengan URL sama).
+    public existingId?: string,
   ) {
     super(message);
   }
@@ -185,7 +187,7 @@ async function toApiError(res: Response): Promise<ApiError> {
   try {
     const body = await res.json();
     const e = body?.error ?? {};
-    return new ApiError(res.status, e.code ?? "error", e.message ?? res.statusText, e.fields, retry);
+    return new ApiError(res.status, e.code ?? "error", e.message ?? res.statusText, e.fields, retry, body?.existing_id);
   } catch {
     return new ApiError(res.status, "error", res.statusText || "Terjadi kesalahan", undefined, retry);
   }
@@ -236,6 +238,8 @@ function resetSession() {
 }
 
 // ---------- request ----------
+
+export { fetchWithTimeout, toApiError };
 
 async function fetchWithTimeout(url: string, init: RequestInit = {}, timeoutMs = DEFAULT_TIMEOUT_MS) {
   const ctrl = new AbortController();

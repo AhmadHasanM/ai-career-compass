@@ -44,6 +44,7 @@ func NewRouter(cfg *config.Config, db *pgxpool.Pool, log *slog.Logger) *gin.Engi
 		processor, embedder, explainer, streamer = ai, ai, ai, ai
 	}
 	jobSvc := service.NewJobService(repository.NewJobRepository(db), processor, log)
+	adminJobSvc := service.NewAdminJobService(repository.NewAdminJobRepository(db), jobSvc, processor, log)
 	insightsSvc := service.NewInsightsService(insightsRepo)
 	gapSvc := service.NewGapService(insightsRepo, profileRepo, service.DefaultGapConfig)
 	roadmapRepo := repository.NewRoadmapRepository(db)
@@ -55,6 +56,7 @@ func NewRouter(cfg *config.Config, db *pgxpool.Pool, log *slog.Logger) *gin.Engi
 	taxonomy := &TaxonomyHandler{svc: taxonomySvc}
 	profile := &ProfileHandler{svc: profileSvc}
 	adminJobs := &AdminJobHandler{svc: jobSvc}
+	adminReview := &AdminReviewHandler{svc: adminJobSvc}
 	insights := &InsightsHandler{svc: insightsSvc}
 	gap := &GapHandler{svc: gapSvc}
 	roadmap := &RoadmapHandler{svc: roadmapSvc}
@@ -103,6 +105,13 @@ func NewRouter(cfg *config.Config, db *pgxpool.Pool, log *slog.Logger) *gin.Engi
 
 		admin := api.Group("/admin", middleware.RequireAdmin(cfg.AdminToken), middleware.MaxBody(adminMaxBody))
 		admin.POST("/jobs", adminJobs.Create)
+		admin.GET("/jobs", adminReview.List)
+		admin.GET("/jobs/:id", adminReview.Get)
+		admin.PATCH("/jobs/:id", adminReview.Update)
+		admin.DELETE("/jobs/:id", adminReview.Delete)
+		admin.POST("/jobs/:id/process", adminReview.Process)
+		admin.GET("/unmapped-skills", adminReview.Unmapped)
+		admin.POST("/unmapped-skills/resolve", adminReview.ResolveUnmapped)
 		admin.POST("/resources", resources.Create)
 	}
 	return r

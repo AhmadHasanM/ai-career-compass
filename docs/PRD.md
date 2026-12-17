@@ -224,23 +224,25 @@ Halaman `/admin` sederhana, dilindungi `X-Admin-Token` (token dimasukkan sekali 
 
 **`000009_job_sources_validity`** di `job_postings`:
 
-- `origin` (`admin`, `user`, `jooble`, `file`)
+- `origin` (`admin`, `user`, `jooble`); lowongan dari `add_job.py` dan import cepat sama-sama `admin`
 - `visibility` (`public`, `private`), default `public`
 - `submitted_by_session_id UUID NULL` (FK `user_sessions`, `ON DELETE CASCADE`)
-- `canonical_url TEXT` dengan unique index parsial
+- `canonical_url TEXT` dengan dua unique index parsial: per URL untuk lowongan publik, per (sesi, URL) untuk lowongan privat. Index lama `uq_job_postings_source_url` dihapus
 - `external_id TEXT` dengan unique index `(origin, external_id)` untuk ID Jooble
 - `text_completeness` (`full`, `snippet`), default `full`
 - `listing_status` (`active`, `expired`), default `active`
 - `last_verified_at`, `verify_fail_count`, `expires_at`
 
-Tabel baru:
+Tabel baru (ditunda ke migrasi Sprint 10 dan 12, saat fitur yang memakainya dibuat):
 
 - `ingestion_runs`: `id`, `kind` (`jooble`, `verify`), `started_at`, `finished_at`, `status`, `found`, `inserted`, `duplicate`, `rejected`, `failed`, `error`
 - `blocked_fetch_domains`: isi awal `linkedin.com`, `jobstreet.com`, `jobstreet.co.id`, `glints.com`
 
-**`000010_job_skill_evidence`**: kolom `evidence TEXT` di `job_skills`.
+**`000010_job_skill_evidence`**: kolom `evidence TEXT` di `job_skills`; kolom `requirement_type` dan `evidence` di `unmapped_skills`.
 
-**`000011_skill_demand_public`**: buat ulang `skill_demand` dengan filter tambahan `visibility = 'public'` dan `text_completeness = 'full'`.
+**`000011_market_jobs`**: view `market_job_postings` (ekstraksi `done`, `visibility = 'public'`, `text_completeness = 'full'`). `skill_demand` dan query insight memakai view ini, begitu juga pencarian RAG untuk lowongan.
+
+Nomor migrasi berikutnya bergeser sesuai urutan sprint.
 
 **`000012_profile_context`**: kolom `context TEXT` di `user_profiles` (maksimal 2.000 karakter, divalidasi di service).
 
@@ -280,9 +282,13 @@ Endpoint yang berubah: `PUT /api/profile` menerima `context`, `POST /api/chat` m
 
 | Method | Path | Fungsi |
 | --- | --- | --- |
-| GET | `/api/admin/jobs?queue=` | Antrean: `snippet`, `review`, `failed`, `promote` |
-| PATCH | `/api/admin/jobs/:id` | Lengkapi teks, ubah metadata, terima/tolak, promosikan, perpanjang masa aktif |
-| GET, PATCH | `/api/admin/unmapped-skills` | Review skill tidak terpetakan |
+| GET | `/api/admin/jobs?status=&q=&limit=&offset=` | Daftar lowongan, jumlah per status, dan progres menuju 100 lowongan pasar (Sprint 8). Antrean `snippet` dan `promote` menyusul di Sprint 12 |
+| GET | `/api/admin/jobs/:id` | Detail lowongan dengan skill, kutipan bukti, dan skill tak terpetakan |
+| PATCH | `/api/admin/jobs/:id` | Ubah metadata atau teks. Teks berubah: status kembali `pending` dan ekstraksi diulang. Terima/tolak, promosi, dan perpanjang masa aktif menyusul |
+| POST | `/api/admin/jobs/:id/process` | Ekstraksi ulang |
+| DELETE | `/api/admin/jobs/:id` | Hapus lowongan |
+| GET | `/api/admin/unmapped-skills?status=` | Skill tak terpetakan dikelompokkan per nama |
+| POST | `/api/admin/unmapped-skills/resolve` | `map` ke skill (opsional tambah alias) atau `ignore`. Lowongan `review` yang punya role dan kini punya skill menjadi `done` |
 | POST | `/api/admin/runs` | Jalankan pencarian Jooble atau verifikasi link |
 | GET | `/api/admin/runs` | Riwayat run |
 
