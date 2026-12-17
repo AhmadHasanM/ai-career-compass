@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+import unicodedata
 from dataclasses import dataclass
 
 from pydantic import ValidationError
@@ -42,6 +44,30 @@ def parse_extraction(content: str, allowed_roles: list[str]) -> JobExtraction:
     return data
 
 
+_WS = re.compile(r"\s+")
+_QUOTE_EDGES = " \"'\u201c\u201d\u2018\u2019.\u2026"
+
+
+def _norm_text(text: str) -> str:
+    return _WS.sub(" ", unicodedata.normalize("NFKC", text)).strip().casefold()
+
+
+def verify_evidence(data: JobExtraction, raw_text: str) -> int:
+    """Buang kutipan yang tidak benar-benar ada di teks lowongan. Mengembalikan jumlah yang dibuang.
+
+    Kutipan yang dikarang LLM tidak boleh tampil sebagai bukti; skill-nya tetap disimpan tanpa kutipan.
+    Perbandingan mengabaikan beda spasi, huruf besar/kecil, dan tanda kutip/elipsis di ujung kutipan.
+    """
+    haystack = _norm_text(raw_text)
+    dropped = 0
+    for key, quote in list(data.evidence.items()):
+        needle = _norm_text(quote.strip(_QUOTE_EDGES))
+        if len(needle) < 3 or needle not in haystack:
+            del data.evidence[key]
+            dropped += 1
+    return dropped
+
+
 class JobExtractor:
     def __init__(self, llm: ChatModel, *, max_retries: int = 2, max_input_chars: int = 12000,
                  temperature: float = 0.0, max_tokens: int = 1500) -> None:
@@ -61,4 +87,5 @@ class JobExtractor:
             self.llm, messages, lambda c: parse_extraction(c, roles),
             max_retries=self.max_retries, temperature=self.temperature, max_tokens=self.max_tokens,
         )
+        verify_evidence(res.data, raw_text)
         return ExtractionResult(res.data, res.model, res.attempts, res.prompt_tokens, res.completion_tokens)

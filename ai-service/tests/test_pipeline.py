@@ -24,8 +24,13 @@ EXTRACTED = {
     "level": "mid",
     "location": "Jakarta",
     "work_type": "remote",
-    "required_skills": ["Python", "Postgres", "RAG"],
-    "preferred_skills": ["Docker", "LangSmith"],
+    # Campuran format: objek dengan kutipan dan string biasa (format lama).
+    "required_skills": [
+        {"name": "Python", "evidence": "Python, PostgreSQL"},
+        "Postgres",
+        {"name": "RAG", "evidence": "Pengalaman membangun RAG dengan LangChain"},  # tidak ada di teks
+    ],
+    "preferred_skills": [{"name": "Docker", "evidence": "nilai plus: docker"}, {"name": "LangSmith", "evidence": "LangSmith"}],
 }
 
 
@@ -80,7 +85,12 @@ async def test_process_job_end_to_end(db_url):
     skills = dict(fetch(db_url, """SELECT s.slug, js.requirement_type FROM job_skills js
                                    JOIN skills s ON s.id = js.skill_id WHERE js.job_id = %s""", job_id))
     assert skills == {"python": "required", "postgresql": "required", "rag": "required", "docker": "preferred"}
-    assert fetch(db_url, "SELECT raw_name FROM unmapped_skills WHERE job_id = %s", job_id) == [("LangSmith",)]
+    evidence = dict(fetch(db_url, """SELECT s.slug, js.evidence FROM job_skills js
+                                     JOIN skills s ON s.id = js.skill_id WHERE js.job_id = %s""", job_id))
+    # Kutipan yang cocok (huruf besar/kecil diabaikan) disimpan; kutipan karangan dan skill tanpa kutipan = NULL.
+    assert evidence == {"python": "Python, PostgreSQL", "postgresql": None, "rag": None, "docker": "nilai plus: docker"}
+    assert fetch(db_url, "SELECT raw_name, requirement_type, evidence FROM unmapped_skills WHERE job_id = %s",
+                 job_id) == [("LangSmith", "preferred", "LangSmith")]
 
     chunks = fetch(db_url, """SELECT chunk_index, section, vector_dims(embedding), metadata->>'title', tsv IS NOT NULL
                               FROM document_chunks WHERE source_id = %s ORDER BY chunk_index""", job_id)

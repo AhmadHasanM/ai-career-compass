@@ -34,4 +34,14 @@ def test_normalize_required_wins_and_unmapped_deduped():
         preferred=["python", "Postgres", "kubernetes", "LangSmith", "AWS"],
     )
     assert n.skills == {1: "required", 4: "required", 5: "preferred"}
-    assert n.unmapped == ["Kubernetes", "LangSmith"]
+    assert [(u.name, u.requirement) for u in n.unmapped] == [("Kubernetes", "required"), ("LangSmith", "preferred")]
+
+
+def test_normalize_keeps_first_evidence_per_skill():
+    quotes = {"postgres": "menguasai Postgres", "postgresql": "PostgreSQL 15", "langsmith": "LangSmith (plus)"}
+    n = SkillNormalizer(ALIASES).normalize(
+        required=["Postgres", "PostgreSQL", "Python"], preferred=["LangSmith"],
+        evidence_for=lambda name: quotes.get(name.lower()),
+    )
+    assert n.evidence == {4: "menguasai Postgres"}  # Python tanpa kutipan tidak dicatat
+    assert n.unmapped[0].evidence == "LangSmith (plus)"

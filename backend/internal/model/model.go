@@ -73,16 +73,18 @@ var (
 
 // JobInput adalah lowongan baru dari POST /api/admin/jobs setelah divalidasi service.
 type JobInput struct {
-	Title       string
-	Company     *string
-	Level       *string
-	Location    *string
-	WorkType    *string
-	SourceName  string
-	SourceURL   *string
-	PostedDate  *time.Time
-	CollectedAt time.Time
-	RawText     string
+	Title      string
+	Company    *string
+	Level      *string
+	Location   *string
+	WorkType   *string
+	SourceName string
+	SourceURL  *string
+	// CanonicalURL diturunkan dari SourceURL oleh service untuk deduplikasi.
+	CanonicalURL *string
+	PostedDate   *time.Time
+	CollectedAt  time.Time
+	RawText      string
 }
 
 type JobPosting struct {

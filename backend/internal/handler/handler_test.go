@@ -286,6 +286,13 @@ func TestAdminCreateJob(t *testing.T) {
 		t.Fatalf("duplikat = %d %v, ingin 409 existing_id %v", r.Code, r.Body, id)
 	}
 
+	// URL lain untuk lowongan JobStreet yang sama (halaman pencarian + tracking) tetap terdeteksi duplikat.
+	job["source_url"] = "https://www.jobstreet.co.id/id/ai-engineer-jobs?jobId=1&ref=search"
+	r = a.do(http.MethodPost, "/api/admin/jobs", job, auth...)
+	if r.Code != http.StatusConflict || r.Body["existing_id"] != id {
+		t.Fatalf("duplikat URL lain = %d %v, ingin 409 existing_id %v", r.Code, r.Body, id)
+	}
+
 	job["source_url"], job["raw_text"], job["level"] = "ftp://x", "pendek", "boss"
 	r = a.do(http.MethodPost, "/api/admin/jobs", job, auth...)
 	f := errFields(r)

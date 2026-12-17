@@ -58,6 +58,37 @@ var marketJobs = []jobSpec{
 	{"ml-engineer", "mid", "done", map[string]string{"docker": "required"}},
 }
 
+// seedHiddenJobs menambah lowongan AI Engineer selesai yang tetap tidak boleh masuk statistik pasar:
+// satu lowongan pribadi milik user dan satu lowongan yang teksnya hanya cuplikan.
+func seedHiddenJobs(t *testing.T, db *pgxpool.Pool) {
+	t.Helper()
+	ctx := context.Background()
+	var session string
+	if err := db.QueryRow(ctx, `INSERT INTO user_sessions DEFAULT VALUES RETURNING id`).Scan(&session); err != nil {
+		t.Fatal(err)
+	}
+	for _, extra := range []string{
+		fmt.Sprintf(`'private', 'full', '%s'::uuid`, session),
+		`'public', 'snippet', NULL`,
+	} {
+		_, err := db.Exec(ctx, `
+			WITH j AS (
+				INSERT INTO job_postings (title, role_id, level, source_name, raw_text, extraction_status, collected_at,
+				                          visibility, text_completeness, submitted_by_session_id)
+				VALUES ('Tersembunyi', (SELECT id FROM roles WHERE slug = 'ai-engineer'), 'mid', 'test', 'x', 'done',
+				        DATE '2026-12-01', `+extra+`)
+				RETURNING id)
+			INSERT INTO job_skills (job_id, skill_id, requirement_type)
+			SELECT j.id, s.id, 'required' FROM j, skills s WHERE s.slug = 'docker'`)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.Exec(ctx, `REFRESH MATERIALIZED VIEW skill_demand`); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func decodeInto(t *testing.T, body map[string]any, dst any) {
 	t.Helper()
 	raw, _ := json.Marshal(body)
@@ -68,7 +99,9 @@ func decodeInto(t *testing.T, body map[string]any, dst any) {
 
 func TestSkillDemand(t *testing.T) {
 	a := newAPI(t)
-	seedJobs(t, testutil.DB(t), marketJobs)
+	db := testutil.DB(t)
+	seedJobs(t, db, marketJobs)
+	seedHiddenJobs(t, db) // jika ikut terhitung: n = 6, snapshot 2026-12-01, docker 50%
 
 	r := a.do(http.MethodGet, "/api/insights/skill-demand", nil)
 	var got model.SkillDemand
@@ -108,7 +141,9 @@ func TestSkillDemand(t *testing.T) {
 
 func TestEvidenceJobs(t *testing.T) {
 	a := newAPI(t)
-	seedJobs(t, testutil.DB(t), marketJobs)
+	db := testutil.DB(t)
+	seedJobs(t, db, marketJobs)
+	seedHiddenJobs(t, db)
 	rag := testutil.SkillID(t, "rag")
 
 	r := a.do(http.MethodGet, fmt.Sprintf("/api/insights/skill-demand/%d/jobs", rag), nil)
@@ -133,6 +168,13 @@ func TestEvidenceJobs(t *testing.T) {
 	}
 	if r := a.do(http.MethodGet, "/api/insights/skill-demand/abc/jobs", nil); r.Code != http.StatusBadRequest {
 		t.Errorf("skill_id bukan angka = %d", r.Code)
+	}
+
+	// Lowongan pribadi dan cuplikan yang menyebut Docker tidak boleh jadi bukti.
+	r = a.do(http.MethodGet, fmt.Sprintf("/api/insights/skill-demand/%d/jobs", testutil.SkillID(t, "docker")), nil)
+	decodeInto(t, r.Body, &got)
+	if got.Total != 1 {
+		t.Errorf("bukti docker = %d lowongan, ingin 1 (hanya lowongan pasar)", got.Total)
 	}
 }
 
