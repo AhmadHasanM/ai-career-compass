@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useState } from "react";
-import { RoadmapGraph } from "@/components/roadmap-graph";
+import { formatPct, RoadmapGraph } from "@/components/roadmap-graph";
 import { Button, EmptyState, ErrorState, PageHeader, Panel, Select, Skeleton, StatusBadge } from "@/components/ui";
 import {
   api,
@@ -220,7 +220,7 @@ function StepList({ roadmap, selected, onSelect }: { roadmap: Roadmap; selected?
                 <span className="text-[12px] text-muted">{n.stage}</span>
               </span>
               <span className="flex gap-4 font-mono text-[12px] text-ink-2">
-                <span>{n.demand_pct != null ? `${n.demand_pct}%` : "prasyarat"}</span>
+                <span>{n.demand_pct != null ? formatPct(n.demand_pct) : "prasyarat"}</span>
                 {n.est_weeks != null && <span>{n.est_weeks} mgg</span>}
               </span>
             </button>
@@ -259,7 +259,7 @@ function NodeDetail({
         <dl className="m-0 grid grid-cols-2 gap-3">
           <div>
             <dt className="text-[12px] text-muted">Permintaan</dt>
-            <dd className="m-0 font-mono text-[14px]">{node.demand_pct != null ? `${node.demand_pct}% lowongan` : "prasyarat"}</dd>
+            <dd className="m-0 font-mono text-[14px]">{node.demand_pct != null ? `${formatPct(node.demand_pct)} lowongan` : "prasyarat"}</dd>
           </div>
           <div>
             <dt className="text-[12px] text-muted">Estimasi</dt>
