@@ -1,8 +1,10 @@
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
+from pydantic import BaseModel, Field
 
-from src.api.deps import get_processor, get_resource_embedder, verify_internal_token
+from src.api.deps import get_page_fetcher, get_processor, get_resource_embedder, verify_internal_token
+from src.fetch import FetchError, PageFetcher
 from src.ingestion.pipeline import JobProcessor
 from src.ingestion.resources import ResourceEmbedder
 
@@ -34,3 +36,23 @@ async def embed_resource(
         raise HTTPException(status_code=404, detail="sumber belajar tidak ditemukan")
     background.add_task(embedder.run, resource_id)
     return {"resource_id": str(resource_id), "status": "accepted"}
+
+
+class FetchPageRequest(BaseModel):
+    url: str = Field(min_length=1, max_length=2000)
+
+
+@router.post("/fetch-page")
+async def fetch_page(req: FetchPageRequest, fetcher: PageFetcher = Depends(get_page_fetcher)) -> dict:
+    """Mengambil halaman lowongan publik untuk alur tempel link. Gagal = 422 {detail: {code, message}}."""
+    try:
+        page = await fetcher.fetch(req.url)
+    except FetchError as e:
+        raise HTTPException(status_code=422, detail={"code": e.code, "message": e.message}) from e
+    return {
+        "final_url": page.final_url,
+        "title": page.title,
+        "company": page.company,
+        "location": page.location,
+        "text": page.text,
+    }

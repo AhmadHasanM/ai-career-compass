@@ -108,7 +108,7 @@ func (s *ChatService) buildRequest(ctx context.Context, sessionID uuid.UUID, que
 		}
 		user.Gaps = append(user.Gaps, g.Name)
 	}
-	rm, err := s.roadmaps.Latest(ctx, p.ID, in.role.ID)
+	rm, err := s.roadmaps.Latest(ctx, p.ID, in.role.ID, nil)
 	if err != nil && !errors.Is(err, repository.ErrNotFound) {
 		return req, err
 	}

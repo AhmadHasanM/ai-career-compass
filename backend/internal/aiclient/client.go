@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/ahmadhasan/ai-career-compass/backend/internal/model"
+	"github.com/ahmadhasan/ai-career-compass/backend/internal/service"
 )
 
 // triggerTimeout: pemicu background job (ai-service langsung membalas 202).
@@ -123,4 +124,45 @@ func (c *Client) ChatStream(ctx context.Context, in model.ChatAIRequest) (io.Rea
 		return nil, err
 	}
 	return resp.Body, nil
+}
+
+// fetchPageTimeout: ai-service sendiri membatasi 10 detik; sisanya untuk parsing.
+const fetchPageTimeout = 15 * time.Second
+
+// FetchPage meminta ai-service mengambil halaman lowongan publik (dengan perlindungan SSRF).
+// Halaman yang tidak bisa diambil atau isinya bukan lowongan menjadi *service.FetchError.
+func (c *Client) FetchPage(ctx context.Context, url string) (*model.FetchedPage, error) {
+	ctx, cancel := context.WithTimeout(ctx, fetchPageTimeout)
+	defer cancel()
+	req, err := c.newRequest(ctx, http.MethodPost, "/internal/fetch-page", map[string]string{"url": url})
+	if err != nil {
+		return nil, err
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("ai-service tidak terjangkau: %w", err)
+	}
+	defer resp.Body.Close()
+	switch resp.StatusCode {
+	case http.StatusOK:
+		var out model.FetchedPage
+		if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&out); err != nil {
+			return nil, fmt.Errorf("respons fetch-page tidak valid: %w", err)
+		}
+		return &out, nil
+	case http.StatusUnprocessableEntity:
+		var body struct {
+			Detail struct {
+				Code    string `json:"code"`
+				Message string `json:"message"`
+			} `json:"detail"`
+		}
+		if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&body); err == nil && body.Detail.Code != "" {
+			return nil, &service.FetchError{Code: body.Detail.Code, Message: body.Detail.Message}
+		}
+		return nil, &service.FetchError{Code: "fetch_failed", Message: "Halaman tidak bisa diambil."}
+	default:
+		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		return nil, fmt.Errorf("ai-service membalas %d: %s", resp.StatusCode, strings.TrimSpace(string(raw)))
+	}
 }

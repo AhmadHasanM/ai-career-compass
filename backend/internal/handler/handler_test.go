@@ -41,6 +41,8 @@ func newAPI(t *testing.T, mutate ...func(*config.Config)) *api {
 		SessionCreatePerMinute:   1000,
 		RoadmapGeneratePerMinute: 1000,
 		ChatPerMinute:            1000,
+		LinkPreviewPerMinute:     1000,
+		LinkJobsPerDay:           1000,
 	}
 	for _, m := range mutate {
 		m(cfg)

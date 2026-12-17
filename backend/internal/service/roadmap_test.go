@@ -79,3 +79,19 @@ func TestFallbackRationale(t *testing.T) {
 		}
 	}
 }
+
+func TestApplyExplanationsRejectsInventedPercentages(t *testing.T) {
+	ds := drafts(1, 2)
+	pct := 40.0
+	ds[1].demandPct = &pct
+	ApplyExplanations(ds, []model.ExplainedNode{
+		{SkillID: 1, Rationale: "Dibutuhkan di 90% lowongan.", EstWeeks: 3},
+		{SkillID: 2, Rationale: "Diminta di 40% lowongan.", EstWeeks: 3},
+	})
+	if ds[0].rationale != "fallback" || ds[0].estWeeks != 3 {
+		t.Errorf("persen tanpa data harus ditolak (estimasi tetap dipakai): %q %v", ds[0].rationale, ds[0].estWeeks)
+	}
+	if ds[1].rationale != "Diminta di 40% lowongan." {
+		t.Errorf("persen dengan data harus diterima: %q", ds[1].rationale)
+	}
+}

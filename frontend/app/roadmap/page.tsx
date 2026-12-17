@@ -1,10 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useState } from "react";
 import { RoadmapGraph } from "@/components/roadmap-graph";
-import { Button, EmptyState, ErrorState, PageHeader, Panel, Skeleton, StatusBadge } from "@/components/ui";
-import { api, ApiError, formatDate, type LearningResource, type Roadmap, type RoadmapNode } from "@/lib/api";
+import { Button, EmptyState, ErrorState, PageHeader, Panel, Select, Skeleton, StatusBadge } from "@/components/ui";
+import {
+  api,
+  ApiError,
+  formatDate,
+  type LearningResource,
+  type NodeStatus,
+  type Roadmap,
+  type RoadmapNode,
+} from "@/lib/api";
 import { useAsync } from "@/lib/use-async";
 
 const TYPE_LABEL: Record<string, string> = {
@@ -18,21 +27,44 @@ const TYPE_LABEL: Record<string, string> = {
 const LEVEL_LABEL: Record<string, string> = { beginner: "pemula", intermediate: "menengah", advanced: "lanjutan" };
 
 export default function RoadmapPage() {
-  const loaded = useAsync(() => api.roadmap(), []);
+  // useSearchParams butuh Suspense agar halaman tetap bisa di-prerender.
+  return (
+    <Suspense fallback={null}>
+      <RoadmapView />
+    </Suspense>
+  );
+}
+
+function RoadmapView() {
+  const jobId = useSearchParams().get("job");
+  return <RoadmapContent key={jobId ?? "market"} jobId={jobId} />;
+}
+
+function RoadmapContent({ jobId }: { jobId: string | null }) {
+  const router = useRouter();
+  const loaded = useAsync(() => (jobId ? api.jobRoadmap(jobId) : api.roadmap()), [jobId]);
+  const refs = useAsync(() => api.roadmaps().catch(() => []), []);
   const [generated, setGenerated] = useState<Roadmap | null>(null);
   const [generating, setGenerating] = useState(false);
   const [genError, setGenError] = useState<unknown>();
   const [selected, setSelected] = useState<number | null>(null);
+  const [statuses, setStatuses] = useState<Record<string, NodeStatus>>({});
 
-  const roadmap = generated ?? loaded.data ?? null;
+  const base = generated ?? loaded.data ?? null;
+  const roadmap = base && {
+    ...base,
+    nodes: base.nodes.map((n) => (statuses[n.id] ? { ...n, status: statuses[n.id] } : n)),
+  };
   const onSelect = useCallback((id: number) => setSelected(id), []);
 
   async function generate() {
     setGenerating(true);
     setGenError(undefined);
     try {
-      setGenerated(await api.generateRoadmap());
+      setGenerated(await (jobId ? api.generateJobRoadmap(jobId) : api.generateRoadmap()));
+      setStatuses({});
       setSelected(null);
+      refs.reload();
     } catch (e) {
       setGenError(e);
     } finally {
@@ -44,11 +76,42 @@ export default function RoadmapPage() {
     (loaded.error instanceof ApiError && loaded.error.code === "profile_required") ||
     (genError instanceof ApiError && genError.code === "profile_required");
   const current = roadmap?.nodes.find((n) => n.skill_id === selected) ?? roadmap?.nodes[0];
+  const title = roadmap?.job
+    ? `Rencana belajar: ${roadmap.job.title}${roadmap.job.company ? ` di ${roadmap.job.company}` : ""}`
+    : roadmap
+      ? `Roadmap ${roadmap.role.name}`
+      : "Roadmap";
+
+  const options = refs.data ?? [];
+  const showSelector = options.some((r) => r.job_id) || jobId;
 
   return (
     <main className="flex flex-col gap-8 p-6 md:px-12 md:py-10">
+      {showSelector && (
+        <div className="flex max-w-md flex-col gap-1.5">
+          <label htmlFor="roadmap-target" className="text-[13px] font-medium text-ink-2">
+            Roadmap untuk
+          </label>
+          <Select
+            id="roadmap-target"
+            value={jobId ?? ""}
+            onChange={(e) => router.replace(e.target.value ? `/roadmap?job=${e.target.value}` : "/roadmap")}
+          >
+            <option value="">Pasar (target role di profil)</option>
+            {options
+              .filter((r) => r.job_id)
+              .map((r) => (
+                <option key={r.id} value={r.job_id!}>
+                  Lowongan: {r.job_title}
+                  {r.job_company ? ` di ${r.job_company}` : ""}
+                </option>
+              ))}
+            {jobId && !options.some((r) => r.job_id === jobId) && <option value={jobId}>Lowongan ini</option>}
+          </Select>
+        </div>
+      )}
       <PageHeader
-        title={roadmap ? `Roadmap ${roadmap.role.name}` : "Roadmap"}
+        title={title}
         meta={
           roadmap ? (
             <>
@@ -57,6 +120,12 @@ export default function RoadmapPage() {
               <span className="font-mono">{roadmap.hours_per_week ?? "-"}</span> jam/minggu · versi{" "}
               <span className="font-mono">v{roadmap.version}</span> · {formatDate(roadmap.generated_at)}
               {roadmap.model_name === "fallback" && " · penjelasan otomatis (LLM tidak tersedia)"}
+              {roadmap.job && (
+                <>
+                  {" · "}
+                  <Link href={`/jobs/${roadmap.job.id}`}>lihat lowongan</Link>
+                </>
+              )}
             </>
           ) : undefined
         }
@@ -84,20 +153,27 @@ export default function RoadmapPage() {
         </div>
       ) : !roadmap ? (
         <EmptyState
-          title="Belum ada roadmap"
+          title={jobId ? "Belum ada rencana belajar untuk lowongan ini" : "Belum ada roadmap"}
           action={
             <Button variant="primary" onClick={generate} loading={generating}>
-              {generating ? "Menyusun roadmap…" : "Buat roadmap"}
+              {generating ? "Menyusun roadmap…" : jobId ? "Buat rencana belajar" : "Buat roadmap"}
             </Button>
           }
         >
-          Skill diurutkan berdasarkan prasyarat dan seberapa sering diminta lowongan. Tiap langkah dilengkapi alasan,
-          estimasi durasi, dan sumber belajar.
+          {jobId
+            ? "Rencana disusun dari skill lowongan yang belum kamu kuasai atau perlu naik level, lengkap dengan prasyaratnya."
+            : "Skill diurutkan berdasarkan prasyarat dan seberapa sering diminta lowongan. Tiap langkah dilengkapi alasan, estimasi durasi, dan sumber belajar."}
         </EmptyState>
       ) : roadmap.nodes.length === 0 ? (
         <EmptyState title="Tidak ada gap yang perlu dikejar">
-          Semua skill yang diminta di atas ambang sudah ada di profilmu, atau data lowongan belum cukup.{" "}
-          <Link href="/gap">Lihat skill gap</Link>.
+          {jobId ? (
+            "Semua skill yang diminta lowongan ini sudah kamu kuasai."
+          ) : (
+            <>
+              Semua skill yang diminta di atas ambang sudah ada di profilmu, atau data lowongan belum cukup.{" "}
+              <Link href="/gap">Lihat skill gap</Link>.
+            </>
+          )}
         </EmptyState>
       ) : (
         <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
@@ -107,7 +183,14 @@ export default function RoadmapPage() {
             </Panel>
             <StepList roadmap={roadmap} selected={current?.skill_id} onSelect={onSelect} />
           </div>
-          {current && <NodeDetail node={current} roadmap={roadmap} onSelect={onSelect} />}
+          {current && (
+            <NodeDetail
+              node={current}
+              roadmap={roadmap}
+              onSelect={onSelect}
+              onStatus={(id, st) => setStatuses((m) => ({ ...m, [id]: st }))}
+            />
+          )}
         </div>
       )}
     </main>
@@ -148,7 +231,17 @@ function StepList({ roadmap, selected, onSelect }: { roadmap: Roadmap; selected?
   );
 }
 
-function NodeDetail({ node, roadmap, onSelect }: { node: RoadmapNode; roadmap: Roadmap; onSelect: (id: number) => void }) {
+function NodeDetail({
+  node,
+  roadmap,
+  onSelect,
+  onStatus,
+}: {
+  node: RoadmapNode;
+  roadmap: Roadmap;
+  onSelect: (id: number) => void;
+  onStatus: (nodeId: string, status: NodeStatus) => void;
+}) {
   const byId = new Map(roadmap.nodes.map((n) => [n.skill_id, n]));
   const prereqs = roadmap.edges.filter((e) => e.to_skill_id === node.skill_id).map((e) => byId.get(e.from_skill_id)!);
   const unlocks = roadmap.edges.filter((e) => e.from_skill_id === node.skill_id).map((e) => byId.get(e.to_skill_id)!);
@@ -174,6 +267,7 @@ function NodeDetail({ node, roadmap, onSelect }: { node: RoadmapNode; roadmap: R
           </div>
         </dl>
         {node.rationale && <p className="m-0 text-[14px] leading-[22px] text-ink-2">{node.rationale}</p>}
+        <StatusControl key={node.id} node={node} onStatus={onStatus} />
       </div>
 
       {(prereqs.length > 0 || unlocks.length > 0) && (
@@ -232,5 +326,67 @@ function ResourceItem({ r }: { r: LearningResource }) {
       </a>
       <span className="text-[12px] text-muted">{meta.join(" · ")}</span>
     </li>
+  );
+}
+
+const STATUS_OPTIONS: { value: NodeStatus; label: string }[] = [
+  { value: "todo", label: "Belum" },
+  { value: "in_progress", label: "Berjalan" },
+  { value: "done", label: "Selesai" },
+];
+
+// F-RM-4: menandai node selesai menambahkan skill-nya ke profil (level pemula) jika belum ada.
+function StatusControl({ node, onStatus }: { node: RoadmapNode; onStatus: (nodeId: string, status: NodeStatus) => void }) {
+  const [saving, setSaving] = useState<NodeStatus | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function update(status: NodeStatus) {
+    if (status === node.status || saving) return;
+    setSaving(status);
+    setError(null);
+    setNote(null);
+    try {
+      const res = await api.updateNodeStatus(node.id, status);
+      onStatus(node.id, res.status);
+      if (res.skill_added) setNote(`${node.name} ditambahkan ke profilmu dengan level pemula.`);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Status gagal disimpan.");
+    } finally {
+      setSaving(null);
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div role="radiogroup" aria-label="Status langkah" className="flex gap-1 rounded-control bg-sunken p-1">
+        {STATUS_OPTIONS.map((o) => (
+          <button
+            key={o.value}
+            type="button"
+            role="radio"
+            aria-checked={node.status === o.value}
+            disabled={saving !== null}
+            onClick={() => update(o.value)}
+            className={
+              "h-8 flex-1 rounded-chip text-[13px] font-medium " +
+              (node.status === o.value ? "bg-surface text-ink shadow-[0_0_0_1px_#C9C5BA]" : "text-ink-2 hover:text-ink")
+            }
+          >
+            {saving === o.value ? "…" : o.label}
+          </button>
+        ))}
+      </div>
+      {note && (
+        <p className="m-0 text-[12px] text-compass-strong" role="status">
+          {note} <Link href="/">Atur levelnya di profil</Link>.
+        </p>
+      )}
+      {error && (
+        <p className="m-0 text-[12px] text-error" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
   );
 }

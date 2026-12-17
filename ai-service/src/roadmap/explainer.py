@@ -24,6 +24,8 @@ class ExplainNode(BaseModel):
     demand_pct: float | None = None
     prerequisites: list[str] | None = None
     required_for: list[str] | None = None
+    # Konteks tambahan dari backend, misal "levelmu pemula, lowongan ini mengharapkan menengah".
+    note: str | None = Field(default=None, max_length=300)
 
 
 class ExplainRequest(BaseModel):

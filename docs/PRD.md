@@ -109,7 +109,7 @@ Persona utama adalah **fresh graduate**.
 ### 6.3 Menu lowongan
 
 - **F-JL-1.** Halaman baru `/jobs` dengan item nav **Lowongan** di sidebar, setelah Profil.
-- **F-JL-2.** Pencarian teks atas judul, perusahaan, dan isi lowongan, memakai hybrid search yang sudah ada.
+- **F-JL-2.** Pencarian teks atas judul, perusahaan, dan isi lowongan. Versi pertama memakai pencocokan kata kunci (`ILIKE`), karena katalog masih kecil dan pencarian ini harus jalan tanpa ai-service. Hybrid search dipertimbangkan lagi setelah data mencapai ratusan lowongan.
 - **F-JL-3.** Filter: lokasi, tipe kerja, level, skill tertentu, dan sumber.
 - **F-JL-4.** Urutan: paling cocok dengan profil (default jika profil sudah diisi), terbaru, dan paling sedikit skill wajib yang belum dikuasai.
 - **F-JL-5.** Setiap kartu menampilkan judul, perusahaan, lokasi, level, tanggal posting, skor kecocokan, tiga skill wajib teratas dengan status dimiliki/gap (gaya chip skill di `DESIGN.md`), dan tombol "Lihat lowongan asli".
@@ -148,6 +148,8 @@ Untuk skill opsional, level apa pun dianggap cukup.
 | Belum dikuasai | User tidak punya skill ini |
 
 **Skor kecocokan** (0–100): skill wajib berbobot 2 dan opsional berbobot 1. "Sudah cocok" bernilai 1, "perlu ditingkatkan" 0,5, dan "belum dikuasai" 0. Skor = Σ(nilai × bobot) ÷ Σ bobot × 100.
+
+**Roadmap per lowongan**: target = skill "belum dikuasai" dan "perlu ditingkatkan" (maks. 15, wajib dulu lalu demand pasar), ditambah prasyarat yang belum dimiliki. Setiap node membawa catatan konteks (wajib/opsional, level sekarang vs yang diharapkan) ke LLM. Penjelasan LLM yang menyebut persentase untuk node tanpa data permintaan pasar ditolak dan diganti penjelasan bawaan.
 
 **Kebutuhan**
 
@@ -233,10 +235,10 @@ Halaman `/admin` sederhana, dilindungi `X-Admin-Token` (token dimasukkan sekali 
 - `listing_status` (`active`, `expired`), default `active`
 - `last_verified_at`, `verify_fail_count`, `expires_at`
 
-Tabel baru (ditunda ke migrasi Sprint 10 dan 12, saat fitur yang memakainya dibuat):
+Tabel baru (dibuat di migrasi sprint yang memakainya):
 
-- `ingestion_runs`: `id`, `kind` (`jooble`, `verify`), `started_at`, `finished_at`, `status`, `found`, `inserted`, `duplicate`, `rejected`, `failed`, `error`
-- `blocked_fetch_domains`: isi awal `linkedin.com`, `jobstreet.com`, `jobstreet.co.id`, `glints.com`
+- `ingestion_runs` (Sprint 12): `id`, `kind` (`jooble`, `verify`), `started_at`, `finished_at`, `status`, `found`, `inserted`, `duplicate`, `rejected`, `failed`, `error`
+- `blocked_fetch_domains` (`000012`): isi awal `linkedin.com`, `jobstreet.com`, `jobstreet.co.id`, `glints.com`, `glints.id`, `kalibrr.com`, `kalibrr.id`, `indeed.com`, `jooble.org`. Subdomain ikut terblokir.
 
 **`000010_job_skill_evidence`**: kolom `evidence TEXT` di `job_skills`; kolom `requirement_type` dan `evidence` di `unmapped_skills`.
 
@@ -244,11 +246,11 @@ Tabel baru (ditunda ke migrasi Sprint 10 dan 12, saat fitur yang memakainya dibu
 
 Nomor migrasi berikutnya bergeser sesuai urutan sprint.
 
-**`000012_profile_context`**: kolom `context TEXT` di `user_profiles` (maksimal 2.000 karakter, divalidasi di service).
+**`000012_user_jobs_roadmap`** (Sprint 9–10): tabel `blocked_fetch_domains`, index `(submitted_by_session_id, created_at)` untuk kuota harian tempel link, dan kolom `job_id UUID NULL` di `roadmaps` (FK `job_postings`, `ON DELETE CASCADE`). Constraint unik diganti menjadi `(profile_id, role_id, job_id, version)` dengan `NULLS NOT DISTINCT`. Dipilih `CASCADE`, bukan `SET NULL`: roadmap lowongan yang lowongannya dihapus akan berubah menjadi roadmap pasar dan bentrok dengan nomor versinya.
 
-**`000013_roadmap_job`**: kolom `job_id UUID NULL` di `roadmaps` (FK `job_postings`, `ON DELETE SET NULL`), constraint unik diganti menjadi `(profile_id, role_id, job_id, version)` dengan `NULLS NOT DISTINCT`.
+**`000013_profile_context`** (Sprint 11): kolom `context TEXT` di `user_profiles` (maksimal 2.000 karakter, divalidasi di service).
 
-**`000014_chat_context`**: kolom `job_id UUID NULL` di `chat_messages`.
+**`000014_chat_context`** (Sprint 11): kolom `job_id UUID NULL` di `chat_messages`.
 
 ### 7.2 Ekstraksi
 
@@ -274,6 +276,7 @@ Mengikuti format error dan middleware yang ada.
 | POST | `/api/jobs/from-link/preview` | sesi | Cek URL: sudah ada atau belum, boleh dibuka server atau tidak, metadata terdeteksi |
 | POST | `/api/jobs/from-link` | sesi | Simpan lowongan dari user dan jalankan ekstraksi |
 | GET | `/api/jobs/:id/status` | sesi | Status ekstraksi, untuk ditampilkan bertahap di UI |
+| GET | `/api/roadmaps` | sesi | Roadmap terbaru per target (pasar dan per lowongan), untuk pemilih roadmap |
 | PATCH | `/api/roadmap/nodes/:id` | sesi | Ubah status node |
 
 Endpoint yang berubah: `PUT /api/profile` menerima `context`, `POST /api/chat` menerima `job_id` opsional, dan `GET /api/roadmap` menerima `job_id` opsional.

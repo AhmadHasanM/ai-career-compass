@@ -54,3 +54,30 @@ func SessionID(c *gin.Context) uuid.UUID {
 	sid, _ := id.(uuid.UUID)
 	return sid
 }
+
+// OptionalSession memasang sesi jika header X-Session-Id valid; tanpa header atau sesi tidak dikenal,
+// request tetap lanjut sebagai anonim (SessionID mengembalikan uuid.Nil).
+func OptionalSession(sessions SessionToucher) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		raw := c.GetHeader(SessionHeader)
+		if raw == "" {
+			c.Next()
+			return
+		}
+		id, err := uuid.Parse(raw)
+		if err != nil {
+			c.Next()
+			return
+		}
+		ok, err := sessions.Touch(c.Request.Context(), id)
+		if err != nil {
+			_ = c.Error(err)
+			httpx.AbortError(c, http.StatusInternalServerError, "internal_error", "gagal memeriksa sesi")
+			return
+		}
+		if ok {
+			c.Set(sessionIDKey, id)
+		}
+		c.Next()
+	}
+}

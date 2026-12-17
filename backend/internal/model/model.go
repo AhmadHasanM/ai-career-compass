@@ -196,6 +196,8 @@ type Roadmap struct {
 	HoursPerWeek *int16        `json:"hours_per_week"`
 	TotalWeeks   float64       `json:"total_weeks"`
 	Nodes        []RoadmapNode `json:"nodes"`
+	// Job: lowongan target roadmap; nil untuk roadmap pasar (gap role).
+	Job *RoadmapJob `json:"job"`
 	// Edges: prerequisite -> skill, hanya di antara node roadmap (untuk React Flow).
 	Edges []RoadmapEdge `json:"edges"`
 }
@@ -214,6 +216,12 @@ type RoadmapNode struct {
 	Rationale     *string            `json:"rationale"`
 	Status        string             `json:"status"`
 	Resources     []LearningResource `json:"resources"`
+}
+
+type RoadmapJob struct {
+	ID      uuid.UUID `json:"id"`
+	Title   string    `json:"title"`
+	Company *string   `json:"company"`
 }
 
 type RoadmapEdge struct {
@@ -256,6 +264,8 @@ type ExplainNode struct {
 	Prerequisites []string `json:"prerequisites"`
 	// RequiredFor diisi untuk skill yang masuk roadmap karena prasyarat skill lain.
 	RequiredFor []string `json:"required_for"`
+	// Note: konteks tambahan untuk LLM, misal level yang diharapkan lowongan.
+	Note string `json:"note,omitempty"`
 }
 
 type ExplainResponse struct {

@@ -26,6 +26,10 @@ type Config struct {
 	RoadmapGeneratePerMinute int
 	// Rate limit chat per sesi, per menit.
 	ChatPerMinute int
+	// Rate limit cek link lowongan (server bisa membuka halaman luar) per sesi, per menit.
+	LinkPreviewPerMinute int
+	// Batas lowongan baru dari tempel link per sesi, per 24 jam (F-UL-8).
+	LinkJobsPerDay int
 }
 
 func Load() (*Config, error) {
@@ -57,6 +61,12 @@ func Load() (*Config, error) {
 		return nil, err
 	}
 	if cfg.ChatPerMinute, err = getInt("CHAT_PER_MINUTE", 10); err != nil {
+		return nil, err
+	}
+	if cfg.LinkPreviewPerMinute, err = getInt("LINK_PREVIEW_PER_MINUTE", 6); err != nil {
+		return nil, err
+	}
+	if cfg.LinkJobsPerDay, err = getInt("LINK_JOBS_PER_DAY", 10); err != nil {
 		return nil, err
 	}
 	return cfg, nil

@@ -8,6 +8,7 @@ import { useAsync } from "@/lib/use-async";
 
 const NAV = [
   { href: "/", label: "Profil" },
+  { href: "/jobs", label: "Lowongan" },
   { href: "/dashboard", label: "Market insight" },
   { href: "/gap", label: "Skill gap" },
   { href: "/roadmap", label: "Roadmap" },

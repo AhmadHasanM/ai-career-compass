@@ -123,6 +123,8 @@ export type Roadmap = {
   id: string;
   version: number;
   role: Role;
+  // Lowongan target; null untuk roadmap pasar (gap terhadap target role).
+  job: { id: string; title: string; company: string | null } | null;
   model_name: string | null;
   generated_at: string;
   hours_per_week: number | null;
@@ -130,6 +132,152 @@ export type Roadmap = {
   nodes: RoadmapNode[];
   edges: { from_skill_id: number; to_skill_id: number }[];
 };
+
+export type RoadmapRef = {
+  id: string;
+  job_id: string | null;
+  job_title: string | null;
+  job_company: string | null;
+  role: Role;
+  version: number;
+  generated_at: string;
+};
+
+export type NodeStatusUpdate = { node_id: string; status: NodeStatus; skill_id: number; skill_added: boolean };
+
+// ---------- lowongan ----------
+
+export type JobLevel = "intern" | "junior" | "mid" | "senior" | "lead";
+export type WorkType = "onsite" | "remote" | "hybrid";
+export type ExtractionStatus = "pending" | "done" | "failed" | "review";
+export type SkillStatus = "match" | "upgrade" | "missing";
+export type RequirementType = "required" | "preferred";
+
+export type JobSummary = {
+  id: string;
+  title: string;
+  company: string | null;
+  location: string | null;
+  level: JobLevel | null;
+  work_type: WorkType | null;
+  source_name: string;
+  source_url: string | null;
+  posted_date: string | null;
+  collected_at: string;
+  origin: "admin" | "user" | "jooble";
+  visibility: "public" | "private";
+  text_completeness: "full" | "snippet";
+  listing_status: "active" | "expired";
+  extraction_status: ExtractionStatus;
+  role: Role | null;
+  last_verified_at: string | null;
+};
+
+export type JobListItem = JobSummary & {
+  skill_count: number;
+  match_score: number | null;
+  missing_required: number | null;
+  top_skills: { skill_id: number; name: string; requirement_type: RequirementType; status?: SkillStatus }[];
+};
+
+export type JobSort = "match" | "newest" | "gaps";
+
+export type JobList = {
+  items: JobListItem[];
+  total: number;
+  limit: number;
+  offset: number;
+  sort: JobSort;
+  has_profile: boolean;
+};
+
+export type JobListParams = {
+  q?: string;
+  location?: string;
+  work_type?: string;
+  level?: string;
+  skill?: string;
+  sort?: string;
+  limit?: number;
+  offset?: number;
+};
+
+export type JobSkill = {
+  skill_id: number;
+  name: string;
+  slug: string;
+  category: string;
+  requirement_type: RequirementType;
+  evidence?: string;
+  demand_pct: number | null;
+};
+
+export type JobDetail = JobSummary & {
+  raw_text: string;
+  extraction_error: string | null;
+  skills: JobSkill[];
+  is_mine: boolean;
+  market: MarketSample;
+};
+
+export type SimilarJob = {
+  id: string;
+  title: string;
+  company: string | null;
+  location: string | null;
+  level: JobLevel | null;
+  shared_skills: number;
+  similarity: number;
+};
+
+export type JobGapSkill = JobSkill & {
+  status: SkillStatus;
+  expected_level: Proficiency | null;
+  user_level: Proficiency | null;
+};
+
+export type JobGap = {
+  job_id: string;
+  job_level: JobLevel | null;
+  expected_level: Proficiency;
+  match_score: number;
+  not_ai_role: boolean;
+  market: MarketSample;
+  skills: JobGapSkill[];
+  counts: { match: number; upgrade: number; missing: number };
+};
+
+export type JobStatus = {
+  job_id: string;
+  extraction_status: ExtractionStatus;
+  extraction_error: string | null;
+  role: Role | null;
+  skill_count: number;
+};
+
+export type LinkPreview = {
+  url: string;
+  canonical_url: string;
+  source_name: string;
+  mode: "existing" | "fetched" | "paste";
+  existing_job_id?: string;
+  reason?: "blocked" | "fetch_failed";
+  message?: string;
+  title?: string;
+  company?: string;
+  location?: string;
+  raw_text?: string;
+};
+
+export type LinkJobInput = {
+  url: string;
+  title: string;
+  company: string | null;
+  location: string | null;
+  raw_text: string;
+};
+
+export type LinkJobResult = { job_id: string; existing: boolean; processing_queued: boolean };
 
 export type Citation = {
   n: number;
@@ -259,7 +407,8 @@ async function fetchWithTimeout(url: string, init: RequestInit = {}, timeoutMs =
 type RequestOptions = {
   method?: string;
   body?: unknown;
-  session?: boolean;
+  // "optional": kirim sesi hanya jika sudah ada (endpoint publik yang memperkaya respons untuk pengguna).
+  session?: boolean | "optional";
   timeoutMs?: number;
   signal?: AbortSignal;
 };
@@ -267,7 +416,11 @@ type RequestOptions = {
 async function request<T>(path: string, opts: RequestOptions = {}, retried = false): Promise<T> {
   const headers: Record<string, string> = {};
   if (opts.body !== undefined) headers["Content-Type"] = "application/json";
-  if (opts.session) headers["X-Session-Id"] = await ensureSession();
+  if (opts.session === true) headers["X-Session-Id"] = await ensureSession();
+  else if (opts.session === "optional") {
+    const sid = memorySession ?? readSession();
+    if (sid) headers["X-Session-Id"] = sid;
+  }
 
   const res = await fetchWithTimeout(
     `${API_URL}${path}`,
@@ -283,7 +436,7 @@ async function request<T>(path: string, opts: RequestOptions = {}, retried = fal
 
   const err = await toApiError(res);
   // Sesi kedaluwarsa / database di-reset: buat sesi baru sekali lalu ulangi.
-  if (opts.session && err.status === 401 && err.code === "session_invalid" && !retried) {
+  if (opts.session === true && err.status === 401 && err.code === "session_invalid" && !retried) {
     resetSession();
     return request<T>(path, opts, true);
   }
@@ -331,6 +484,35 @@ export const api = {
   },
   // Memanggil LLM untuk penjelasan node; backend memakai fallback bila LLM gagal (maks. ~20 detik).
   generateRoadmap: () => request<Roadmap>("/api/roadmap/generate", { method: "POST", session: true, timeoutMs: 45_000 }),
+  jobRoadmap: async (jobId: string): Promise<Roadmap | null> => {
+    try {
+      return await request<Roadmap>(`/api/roadmap?job_id=${encodeURIComponent(jobId)}`, { session: true });
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) return null;
+      throw e;
+    }
+  },
+  generateJobRoadmap: (jobId: string) =>
+    request<Roadmap>(`/api/jobs/${jobId}/roadmap`, { method: "POST", session: true, timeoutMs: 45_000 }),
+  roadmaps: () => request<{ items: RoadmapRef[] }>("/api/roadmaps", { session: true }).then((r) => r.items),
+  updateNodeStatus: (nodeId: string, status: NodeStatus) =>
+    request<NodeStatusUpdate>(`/api/roadmap/nodes/${nodeId}`, { method: "PATCH", body: { status }, session: true }),
+
+  jobs: (params: JobListParams = {}) => {
+    const q = new URLSearchParams();
+    for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== "") q.set(k, String(v));
+    return request<JobList>(`/api/jobs?${q}`, { session: "optional" });
+  },
+  myJobs: () => request<{ items: JobListItem[] }>("/api/jobs/mine", { session: true }).then((r) => r.items),
+  job: (id: string) => request<JobDetail>(`/api/jobs/${id}`, { session: "optional" }),
+  similarJobs: (id: string) =>
+    request<{ items: SimilarJob[] }>(`/api/jobs/${id}/similar`, { session: "optional" }).then((r) => r.items),
+  jobStatus: (id: string) => request<JobStatus>(`/api/jobs/${id}/status`, { session: true }),
+  jobGap: (id: string) => request<JobGap>(`/api/jobs/${id}/gap`, { session: true }),
+  previewLink: (url: string) =>
+    request<LinkPreview>("/api/jobs/from-link/preview", { method: "POST", body: { url }, session: true, timeoutMs: 25_000 }),
+  createFromLink: (input: LinkJobInput) =>
+    request<LinkJobResult>("/api/jobs/from-link", { method: "POST", body: input, session: true }),
 
   chatHistory: () =>
     request<{ messages: ChatMessage[] }>("/api/chat/history?limit=50", { session: true }).then((r) => r.messages),
@@ -460,4 +642,9 @@ export function formatDate(iso: string | null | undefined, withYear = true): str
 
 export function formatPct(n: number): string {
   return `${Number.isInteger(n) ? n : n.toFixed(1)}%`;
+}
+
+// Sesi sudah ada di browser ini (tanpa membuat sesi baru).
+export function hasSession(): boolean {
+  return Boolean(memorySession ?? readSession());
 }
