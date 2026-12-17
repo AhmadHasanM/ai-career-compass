@@ -76,13 +76,13 @@ Persona utama adalah **fresh graduate**.
 - Akun dan login.
 - Parsing CV otomatis.
 - Scraping platform yang melarangnya (bagian 6.1).
-- Connector ke API job board ATS (Greenhouse, Lever, Ashby). Alasannya ada di bagian 6.1.
+- Connector Jooble, ditunda sampai aplikasi di-deploy (bagian 6.2).
 
 ## 6. Kebutuhan fungsional Fase 2
 
 ### 6.1 Sumber lowongan
 
-**Temuan uji coba (17 Desember 2026).** API publik Greenhouse, Lever, dan Ashby dicoba pada sekitar 200 nama perusahaan teknologi lokal dan global. Hasilnya: 74 job board ditemukan, 24 lowongan berlokasi di Indonesia, dan **0 lowongan AI di Indonesia**. Lowongan AI remote yang terbuka untuk kawasan Asia hanya 5, dan hampir semuanya bukan AI Engineer. Perusahaan Indonesia umumnya memasang lowongan di JobStreet, Glints, LinkedIn, Kalibrr, atau situs karier sendiri. Karena itu connector ATS tidak masuk Fase 2.
+**Temuan uji coba (17 Desember 2026).** API publik Greenhouse, Lever, dan Ashby dicoba pada sekitar 200 nama perusahaan teknologi lokal dan global. Hasilnya: 74 job board ditemukan, 24 lowongan berlokasi di Indonesia, dan **0 lowongan AI di Indonesia**. Lowongan AI remote yang terbuka untuk kawasan Asia hanya 5, dan hampir semuanya bukan AI Engineer. Perusahaan Indonesia umumnya memasang lowongan di JobStreet, Glints, LinkedIn, Kalibrr, atau situs karier sendiri. Connector ATS tetap dibuat (6.2a) karena gratis, legal, tanpa pendaftaran, dan memberi teks lengkap, tetapi hasilnya diperkirakan hanya beberapa lowongan remote per bulan.
 
 **LinkedIn, JobStreet, dan Glints tidak bisa diambil otomatis.** Ketentuan layanan ketiganya melarang pengambilan data otomatis, dan tidak ada API publik untuk membaca lowongan. LinkedIn hanya menyediakan API untuk *memasang* lowongan bagi partner, dan sedang tidak menerima partner baru.
 
@@ -92,12 +92,21 @@ Persona utama adalah **fresh graduate**.
 | --- | --- | --- | --- |
 | **Tempel link oleh user** (6.6) | User menempel URL, plus teks lowongan jika server tidak boleh atau tidak bisa membuka halamannya | Teks lengkap | Sumber utama analisis per lowongan. Lowongan bersifat pribadi sampai disetujui admin. |
 | **Import cepat oleh admin** (6.8) | Form web: URL dan teks lowongan | Teks lengkap | Sumber utama daftar lowongan publik |
-| **Jooble REST API** (6.2) | Pencarian terjadwal | Judul, perusahaan, lokasi, gaji, nama sumber asli, **cuplikan** deskripsi, link ke halaman lowongan **di Jooble** | Menemukan lowongan baru. Admin melengkapi teks untuk lowongan yang layak. |
+| **Job board ATS** (6.2a): Greenhouse, Lever, Ashby | `ingest_cli.py ats` atas daftar perusahaan di `data/ats/boards.yaml` | Teks lengkap, link ke halaman lowongan di job board perusahaan | Lowongan publik otomatis: AI/ML/data yang berlokasi di Indonesia atau remote terbuka untuk Asia/global |
+| **Jooble REST API** (6.2, ditunda) | Pencarian terjadwal | Judul, perusahaan, lokasi, gaji, nama sumber asli, **cuplikan** deskripsi, link ke halaman lowongan **di Jooble** | Menemukan lowongan baru. Admin melengkapi teks untuk lowongan yang layak. |
 | `add_job.py` dan `data/raw_jobs/` | Terminal (sudah ada) | Teks lengkap | Tetap didukung |
 
-**Jooble REST API**: gratis 100 request per hari per key dan satu key per negara. Key didaftarkan sendiri oleh pemilik project lewat `id.jooble.org/api/about`. Ketentuan layanannya (atribusi, cara menampilkan hasil) harus dibaca sebelum integrasi.
+**Jooble REST API** (ditunda): gratis 100 request per hari per key dan satu key per negara. Pendaftaran key meminta website tempat hasil ditampilkan, jadi baru dilakukan setelah aplikasi di-deploy. Key didaftarkan sendiri oleh pemilik project lewat `id.jooble.org/api/about`. Ketentuan layanannya (atribusi, cara menampilkan hasil) harus dibaca sebelum integrasi.
 
-### 6.2 Connector Jooble
+### 6.2a Connector job board ATS
+
+- **F-ATS-1.** `ingest_cli.py ats` membaca daftar job board dari `data/ats/boards.yaml` (`ats`, `board`, `company`) dan memanggil API publik resmi: Greenhouse Job Board API (`?content=true`), Lever Postings API, dan Ashby Posting API.
+- **F-ATS-2.** Judul disaring dengan kata kunci AI/ML/data, dan judul non-teknis (sales, marketing, recruiter, legal, operations, dan sejenisnya) dibuang. Lokasi harus di Indonesia, atau remote dengan wilayah Asia/APAC/global.
+- **F-ATS-3.** Lowongan yang lolos dikirim lewat `POST /api/admin/jobs` dengan `source_name` nama ATS, `company` dari daftar, dan `source_url` halaman lowongan di job board. Duplikat ditolak lewat `canonical_url`.
+- **F-ATS-4.** `--dry-run` menampilkan lowongan yang relevan tanpa mengirim. Ringkasan run: jumlah diperiksa, dibuang per alasan, dibuat, dan duplikat. Penjadwalan harian menyusul di Sprint 12 bersama verifikasi link.
+- Run pertama (17 Desember 2026): 63 job board, 10.487 lowongan diperiksa, 3 relevan.
+
+### 6.2 Connector Jooble (ditunda)
 
 - **F-JB-1.** Pencarian terjadwal sekali sehari dengan beberapa kata kunci (AI Engineer, Machine Learning Engineer, LLM Engineer, GenAI Engineer, dan sejenisnya) dan lokasi Indonesia. Target pemakaian di bawah 30 request per hari.
 - **F-JB-2.** Hasil disimpan dengan `text_completeness = 'snippet'` dan `jooble_id` untuk deduplikasi.
@@ -355,7 +364,7 @@ Diukur ulang dengan data asli. Dataset di `data/eval/`.
 | 9 | Menu dan detail lowongan, gap dan skor kecocokan per lowongan | User membuka lowongan, melihat gap, dan skor kecocokan di daftar |
 | 10 | Tempel link oleh user (fetch dengan SSRF guard, mode tempel teks, lowongan pribadi), roadmap per lowongan, "Cari juga di…" | Alur penuh dari link lowongan luar sampai roadmap |
 | 11 | Chat: konteks bebas profil, konteks lowongan, filter lowongan pribadi di retrieval | Chat menjawab tentang lowongan yang sedang dibuka |
-| 12 | Connector Jooble (jika API key sudah ada), verifikasi link harian, masa aktif lowongan, riwayat run | Lowongan baru muncul otomatis, dan lowongan mati tersembunyi |
+| 12 | Jadwal harian connector ATS, verifikasi link harian, masa aktif lowongan, riwayat run. Jooble menunggu deploy. | Lowongan baru muncul otomatis, dan lowongan mati tersembunyi |
 | 13 | Pengumpulan 100 lowongan asli, evaluasi ulang semua metrik, perbaikan kualitas, update README | Angka di README berasal dari data asli |
 
 Pengumpulan lowongan asli lewat import cepat bisa dimulai sejak akhir Sprint 8 dan berjalan paralel.
@@ -374,7 +383,7 @@ Pengumpulan lowongan asli lewat import cepat bisa dimulai sejak akhir Sprint 8 d
 
 ## 13. Pertanyaan terbuka
 
-1. Kapan API key Jooble didaftarkan? Sprint 12 menunggu key ini.
+1. Jooble ditunda sampai aplikasi di-deploy, karena pendaftaran key meminta website.
 2. Perlukah halaman admin dilindungi lebih dari token, misalnya hanya bisa diakses dari jaringan tertentu saat deploy?
 3. Batas umur 45 hari untuk lowongan yang tidak bisa diverifikasi otomatis: sudah sesuai, atau perlu diubah?
 4. Di mana aplikasi akan di-deploy untuk demo publik?
